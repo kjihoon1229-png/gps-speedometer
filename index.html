@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101318"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="SPEED">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg">
+<title>SPEED · GPS 속도계</title>
+<style>
+:root{color-scheme:dark;--bg:#101318;--panel:#1a2029;--muted:#929cab;--text:#f4f6f8;--green:#7ce0a3;--line:#2b3440}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif;min-height:100svh;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom);display:flex;justify-content:center}.app{width:min(100%,480px);padding:24px 0 28px;display:flex;flex-direction:column;min-height:100svh}.top{display:flex;justify-content:space-between;align-items:center}.brand{font-size:18px;font-weight:800;letter-spacing:.18em}.status{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px}.dot{width:7px;height:7px;border-radius:50%;background:#6b7480}.dot.on{background:var(--green);box-shadow:0 0 10px #7ce0a377}.speed-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:310px;padding:35px 0}.speed{font-size:clamp(100px,29vw,150px);font-weight:650;letter-spacing:-.075em;line-height:1;font-variant-numeric:tabular-nums}.unit{font-size:19px;color:var(--muted);letter-spacing:.12em;margin-top:12px}.hint{font-size:13px;color:var(--muted);margin-top:22px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px}.label{font-size:12px;color:var(--muted);margin-bottom:10px}.value{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}.value small{font-size:12px;color:var(--muted);font-weight:500}.timer{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px;display:flex;justify-content:space-between;align-items:center}.timer .value{font-size:20px}.buttons{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.btn{border:0;border-radius:16px;padding:17px 12px;font-size:16px;font-weight:650;background:#252d38;color:var(--text)}.btn.primary{background:var(--green);color:#102018}.btn:disabled{opacity:.42}.foot{font-size:11px;color:#77818e;line-height:1.5;text-align:center;margin-top:18px}.notice{font-size:12px;color:#f2c879;line-height:1.5;min-height:18px;margin-top:12px;text-align:center}.hidden{display:none}
+</style>
+</head>
+<body><main class="app">
+<header class="top"><div class="brand">SPEED</div><div class="status"><span class="dot" id="dot"></span><span id="status">대기 중</span></div></header>
+<section class="speed-wrap"><div class="speed" id="speed">0.0</div><div class="unit">KM/H</div><div class="hint" id="hint">측정 시작을 눌러주세요</div></section>
+<section class="stats"><div class="stat"><div class="label">최고 속도</div><div class="value"><span id="max">0.0</span> <small>km/h</small></div></div><div class="stat"><div class="label">평균 속도</div><div class="value"><span id="avg">0.0</span> <small>km/h</small></div></div></section>
+<section class="timer"><div><div class="label">측정 시간</div><div class="value" id="time">00:00:00</div></div><div style="text-align:right"><div class="label">이동 거리</div><div class="value"><span id="distance">0.00</span> <small>km</small></div></div></section>
+<div class="buttons"><button class="btn primary" id="start">측정 시작</button><button class="btn" id="pause" disabled>일시정지</button></div>
+<div class="buttons" style="margin-top:10px"><button class="btn" id="reset">초기화</button><button class="btn" id="unitBtn">단위: km/h</button></div>
+<div class="notice" id="notice" role="status"></div><p class="foot">GPS 수신 환경에 따라 속도와 거리가 달라질 수 있습니다.<br>정확한 측정을 위해 위치 접근을 허용하고 야외에서 사용하세요.</p>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);let watch=null,running=false,paused=false,unit='kmh',startedAt=0,elapsedBefore=0,lastPoint=null,totalM=0,maxKmh=0,speedSamples=[],displaySpeed=0,tick=null;
+const fmtTime=s=>{s=Math.max(0,Math.floor(s));let h=String(Math.floor(s/3600)).padStart(2,'0'),m=String(Math.floor(s%3600/60)).padStart(2,'0'),x=String(s%60).padStart(2,'0');return `${h}:${m}:${x}`};
+const shown=v=>unit==='kmh'?v:v/1.609344;
+function render(){ $('speed').textContent=shown(displaySpeed).toFixed(1);$('max').textContent=shown(maxKmh).toFixed(1);let avg=elapsed()>0?totalM/1000/(elapsed()/3600000):0;$('avg').textContent=shown(avg).toFixed(1);$('distance').textContent=(totalM/1000).toFixed(2);$('time').textContent=fmtTime(elapsed()/1000);$('unitBtn').textContent='단위: '+(unit==='kmh'?'km/h':'mph'); }
+function elapsed(){return elapsedBefore+(running?Date.now()-startedAt:0)}
+function setStatus(s,on=false){$('status').textContent=s;$('dot').classList.toggle('on',on)}
+function stopWatch(){if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}}
+function startWatch(){if(!('geolocation'in navigator)){ $('notice').textContent='이 브라우저는 위치 측정을 지원하지 않습니다.';return; }$('notice').textContent='';setStatus('GPS 수신 중',true);$('hint').textContent='GPS 신호를 찾고 있습니다';watch=navigator.geolocation.watchPosition(pos=>{const c=pos.coords; if(c.accuracy>60){$('notice').textContent='GPS 정확도가 낮습니다. 하늘이 잘 보이는 곳에서 기다려주세요.';return;} $('notice').textContent='';let point={lat:c.latitude,lon:c.longitude,t:pos.timestamp},fallbackSpeed=null;if(lastPoint){let dt=(point.t-lastPoint.t)/1000;if(dt>0&&dt<30){let d=distanceBetween(lastPoint,point);if(d<dt*70)totalM+=d;fallbackSpeed=d/dt*3.6;}}
+lastPoint=point;let v=(typeof c.speed==='number'&&c.speed>=0)?c.speed*3.6:fallbackSpeed;if(v!==null){v=Math.min(v,350);speedSamples.push({t:point.t,v});if(speedSamples.length>5)speedSamples.shift();let vals=speedSamples.map(x=>x.v).sort((a,b)=>a-b);let median=vals[Math.floor(vals.length/2)];displaySpeed=median<2?0:median;maxKmh=Math.max(maxKmh,displaySpeed);$('hint').textContent=`GPS 정확도 약 ${Math.round(c.accuracy)}m`;render();}
+},err=>{let msg=err.code===1?'위치 권한이 거부되었습니다. 설정에서 Safari의 위치 접근을 허용해주세요.':err.code===2?'GPS 위치를 확인할 수 없습니다.':'위치 요청 시간이 초과되었습니다.';$('notice').textContent=msg;setStatus('GPS 오류');},{enableHighAccuracy:true,maximumAge:1000,timeout:15000});}
+function distanceBetween(a,b){const r=6371000,rad=x=>x*Math.PI/180,dLat=rad(b.lat-a.lat),dLon=rad(b.lon-a.lon),q=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;return 2*r*Math.atan2(Math.sqrt(q),Math.sqrt(1-q));}
+$('start').onclick=()=>{if(running)return;if(!paused){totalM=0;maxKmh=0;speedSamples=[];lastPoint=null;displaySpeed=0;elapsedBefore=0;}running=true;paused=false;startedAt=Date.now();$('start').disabled=true;$('pause').disabled=false;$('pause').textContent='일시정지';setStatus('측정 중',true);startWatch();tick=setInterval(render,500);render();};
+$('pause').onclick=()=>{if(running){elapsedBefore+=Date.now()-startedAt;running=false;paused=true;stopWatch();clearInterval(tick);$('start').disabled=false;$('start').textContent='측정 재개';$('pause').textContent='일시정지됨';$('pause').disabled=true;displaySpeed=0;lastPoint=null;setStatus('일시정지');render();}};
+$('reset').onclick=()=>{stopWatch();clearInterval(tick);running=false;paused=false;startedAt=0;elapsedBefore=0;lastPoint=null;totalM=0;maxKmh=0;speedSamples=[];displaySpeed=0;$('start').disabled=false;$('start').textContent='측정 시작';$('pause').disabled=true;$('pause').textContent='일시정지';$('hint').textContent='측정 시작을 눌러주세요';$('notice').textContent='';setStatus('대기 중');render();};
+$('unitBtn').onclick=()=>{unit=unit==='kmh'?'mph':'kmh';render();};render();
+if('serviceWorker'in navigator && location.protocol.startsWith('http')){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+})();
+</script></body></html>
